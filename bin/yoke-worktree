@@ -3,11 +3,11 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB_DIR="${SCRIPT_DIR}/../lib"
+LIB_DIR="${SCRIPT_DIR}/../lib/yoke"
 
-# shellcheck source=../lib/utils.sh
+# shellcheck source=../lib/yoke/utils.sh
 source "${LIB_DIR}/utils.sh"
-# shellcheck source=../lib/session.sh
+# shellcheck source=../lib/yoke/session.sh
 source "${LIB_DIR}/session.sh"
 
 # Colors for interactive display

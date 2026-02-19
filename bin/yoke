@@ -3,17 +3,17 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-LIB_DIR="${SCRIPT_DIR}/../lib"
+LIB_DIR="${SCRIPT_DIR}/../lib/yoke"
 
-# shellcheck source=../lib/utils.sh
+# shellcheck source=../lib/yoke/utils.sh
 source "${LIB_DIR}/utils.sh"
-# shellcheck source=../lib/deps.sh
+# shellcheck source=../lib/yoke/deps.sh
 source "${LIB_DIR}/deps.sh"
-# shellcheck source=../lib/config.sh
+# shellcheck source=../lib/yoke/config.sh
 source "${LIB_DIR}/config.sh"
-# shellcheck source=../lib/session.sh
+# shellcheck source=../lib/yoke/session.sh
 source "${LIB_DIR}/session.sh"
-# shellcheck source=../lib/layout.sh
+# shellcheck source=../lib/yoke/layout.sh
 source "${LIB_DIR}/layout.sh"
 
 usage() {
