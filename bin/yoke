@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# yoke — tmux dev session launcher
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR="${SCRIPT_DIR}/../lib"
+
+# shellcheck source=../lib/utils.sh
+source "${LIB_DIR}/utils.sh"
+# shellcheck source=../lib/deps.sh
+source "${LIB_DIR}/deps.sh"
+# shellcheck source=../lib/config.sh
+source "${LIB_DIR}/config.sh"
+# shellcheck source=../lib/session.sh
+source "${LIB_DIR}/session.sh"
+# shellcheck source=../lib/layout.sh
+source "${LIB_DIR}/layout.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: yoke [-d DIR] [-a AGENT] [-e EDITOR] [-c SHELL_CMD] [-h]
+
+Launch a tmux dev session for the current git worktree.
+
+Options:
+  -d DIR        Worktree directory (default: current directory)
+  -a AGENT      AI agent command (default: claude)
+  -e EDITOR     Editor command (default: nvim)
+  -c CMD        Auto-run command in terminal pane
+  -h            Show this help message
+EOF
+}
+
+main() {
+  local dir=""
+  local cli_agent=""
+  local cli_editor=""
+  local cli_shell=""
+
+  while getopts ":d:a:e:c:h" opt; do
+    case "${opt}" in
+      d) dir="${OPTARG}" ;;
+      a) cli_agent="${OPTARG}" ;;
+      e) cli_editor="${OPTARG}" ;;
+      c) cli_shell="${OPTARG}" ;;
+      h) usage; exit 0 ;;
+      :) die "option -${OPTARG} requires an argument" ;;
+      *) die "unknown option: -${OPTARG}" ;;
+    esac
+  done
+
+  # Resolve worktree directory
+  dir="${dir:-$(pwd)}"
+  local worktree_dir
+  worktree_dir="$(resolve_worktree_path "${dir}")"
+
+  # Find project root
+  local project_root
+  project_root="$(get_project_root "${worktree_dir}")"
+
+  # Load configuration
+  load_config "${project_root}" "${cli_agent}" "${cli_editor}" "${cli_shell}"
+
+  # Check dependencies
+  check_all_deps "${EDITOR_CMD}" "${AGENT}" "${GIT_TUI}"
+
+  # Build session name
+  local session_name
+  session_name="$(build_session_name "${worktree_dir}")"
+
+  # Reattach if session already exists
+  if session_exists "${session_name}"; then
+    attach_session "${session_name}"
+    return 0
+  fi
+
+  # Create new session
+  create_session "${session_name}" "${worktree_dir}"
+
+  local worktree_name
+  worktree_name="$(derive_worktree_name "${worktree_dir}")"
+  set_session_options "${session_name}" "${project_root}" "${worktree_name}"
+
+  # Determine picker script path
+  local picker_script="${SCRIPT_DIR}/yoke-worktree"
+
+  # Build layouts
+  create_code_window "${session_name}" "${worktree_dir}" "${EDITOR_CMD}" "${AGENT}" "${SHELL_CMD}" "${EDITOR_PCT}" "${AGENT_PCT}"
+  create_git_window "${session_name}" "${worktree_dir}" "${GIT_TUI}" "${picker_script}"
+
+  # Focus editor and attach
+  focus_editor "${session_name}"
+  attach_session "${session_name}"
+}
+
+main "$@"

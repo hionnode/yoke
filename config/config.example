@@ -1,0 +1,7 @@
+# ~/.config/yoke/config — Global defaults for yoke
+# AGENT="claude"
+# EDITOR_CMD="nvim"
+# GIT_TUI="lazygit"
+# EDITOR_PCT=55
+# AGENT_PCT=60
+# SHELL_CMD=""

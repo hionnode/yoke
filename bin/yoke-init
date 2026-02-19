@@ -1,0 +1,96 @@
+#!/usr/bin/env bash
+# yoke-init — Project bootstrapper (bare repo + first worktree)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR="${SCRIPT_DIR}/../lib"
+
+# shellcheck source=../lib/utils.sh
+source "${LIB_DIR}/utils.sh"
+# shellcheck source=../lib/deps.sh
+source "${LIB_DIR}/deps.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: yoke-init <project-name> <git-url> [-d BASE_DIR]
+
+Bootstrap a new project with a bare repo and initial worktree.
+
+Arguments:
+  project-name  Name for the project directory
+  git-url       Git remote URL to clone
+
+Options:
+  -d BASE_DIR   Base directory for projects (default: ~/projects)
+  -h            Show this help message
+
+Example:
+  yoke-init myapp git@github.com:user/myapp.git
+  yoke-init myapp git@github.com:user/myapp.git -d ~/code
+EOF
+}
+
+main() {
+  local base_dir="${HOME}/projects"
+  local positional=()
+
+  while [[ $# -gt 0 ]]; do
+    case "${1}" in
+      -d) base_dir="${2:?-d requires an argument}"; shift 2 ;;
+      -h) usage; exit 0 ;;
+      -*) die "unknown option: ${1}" ;;
+      *) positional+=("${1}"); shift ;;
+    esac
+  done
+
+  if [[ ${#positional[@]} -lt 2 ]]; then
+    die "missing arguments. Usage: yoke-init <project-name> <git-url>"
+  fi
+
+  local project_name="${positional[0]}"
+  local git_url="${positional[1]}"
+  local project_dir="${base_dir}/${project_name}"
+
+  # Check dependencies
+  check_command "git" "git" "brew install git"
+
+  # Validate project doesn't already exist
+  if [[ -d "${project_dir}" ]]; then
+    die "project directory already exists: ${project_dir}"
+  fi
+
+  # Create project directory
+  mkdir -p "${project_dir}"
+
+  # Clone bare repo
+  echo "Cloning bare repo..."
+  if ! git clone --bare "${git_url}" "${project_dir}/.bare"; then
+    rm -rf "${project_dir}"
+    die "failed to clone repository: ${git_url}"
+  fi
+
+  # Configure .bare for worktree support
+  git -C "${project_dir}/.bare" config core.bare false
+  git -C "${project_dir}/.bare" config core.worktree "../"
+
+  # Detect default branch
+  local default_branch
+  default_branch="$(git -C "${project_dir}/.bare" branch | sed 's/^[* ]*//' | head -1)"
+  if [[ -z "${default_branch}" ]]; then
+    default_branch="main"
+  fi
+
+  # Create first worktree
+  echo "Creating worktree: ${default_branch}..."
+  git -C "${project_dir}/.bare" worktree add "${project_dir}/${default_branch}" "${default_branch}"
+
+  echo ""
+  echo "Project initialized: ${project_dir}"
+  echo "  Bare repo: ${project_dir}/.bare"
+  echo "  Worktree:  ${project_dir}/${default_branch}"
+  echo ""
+  echo "To start working:"
+  echo "  cd ${project_dir}/${default_branch} && yoke"
+}
+
+main "$@"

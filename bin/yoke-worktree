@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# yoke-worktree — Worktree picker TUI (fzf-based)
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_DIR="${SCRIPT_DIR}/../lib"
+
+# shellcheck source=../lib/utils.sh
+source "${LIB_DIR}/utils.sh"
+# shellcheck source=../lib/session.sh
+source "${LIB_DIR}/session.sh"
+
+# Colors for interactive display
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+BLUE='\033[0;34m'
+BOLD='\033[1m'
+NC='\033[0m' # No Color
+
+# Get list of worktrees for the current project
+get_worktrees() {
+  local project_root="${1}"
+  git -C "${project_root}/.bare" worktree list --porcelain | \
+    awk '/^worktree / { print $2 }' | \
+    while read -r wt; do
+      # Skip the bare repo itself
+      if [[ "${wt}" == *"/.bare" ]]; then
+        continue
+      fi
+      basename "${wt}"
+    done
+}
+
+# Display the worktree picker menu
+show_picker() {
+  local project_root="${1}"
+  local project_name
+  project_name="$(basename "${project_root}")"
+
+  local worktrees
+  worktrees="$(get_worktrees "${project_root}")"
+
+  if [[ -z "${worktrees}" ]]; then
+    echo -e "${RED}No worktrees found.${NC}"
+    echo ""
+  fi
+
+  local header
+  header=$(printf "%b%s%b worktrees  [n]ew [d]elete [r]efresh [q]uit" "${BOLD}" "${project_name}" "${NC}")
+
+  local selection
+  selection=$(echo "${worktrees}" | fzf \
+    --header="${header}" \
+    --no-multi \
+    --reverse \
+    --bind="n:abort" \
+    --bind="d:abort" \
+    --bind="r:abort" \
+    --bind="q:abort" \
+    --expect="n,d,r,q" \
+    --ansi \
+    --height=100% \
+    --no-info \
+  ) || true
+
+  echo "${selection}"
+}
+
+# Create a new worktree
+action_new() {
+  local project_root="${1}"
+
+  echo -ne "${BLUE}Branch name: ${NC}"
+  read -r branch_name
+
+  if [[ -z "${branch_name}" ]]; then
+    echo -e "${RED}Aborted: no branch name provided.${NC}"
+    return 1
+  fi
+
+  local worktree_dir="${project_root}/${branch_name}"
+
+  if [[ -d "${worktree_dir}" ]]; then
+    echo -e "${RED}Worktree already exists: ${branch_name}${NC}"
+    return 1
+  fi
+
+  echo -e "${YELLOW}Creating worktree: ${branch_name}...${NC}"
+
+  # Try to check out existing remote branch, or create new one
+  if git -C "${project_root}/.bare" branch -a | grep -q "remotes/origin/${branch_name}"; then
+    git -C "${project_root}/.bare" worktree add "${worktree_dir}" "${branch_name}"
+  else
+    git -C "${project_root}/.bare" worktree add -b "${branch_name}" "${worktree_dir}"
+  fi
+
+  echo -e "${GREEN}Created worktree: ${branch_name}${NC}"
+
+  # Launch yoke in new worktree and switch to it
+  local session_name
+  session_name="$(build_session_name "${worktree_dir}")"
+
+  "${SCRIPT_DIR}/yoke" -d "${worktree_dir}" &
+  sleep 1
+  tmux switch-client -t "=${session_name}" 2>/dev/null || true
+}
+
+# Delete a worktree
+action_delete() {
+  local project_root="${1}"
+  local worktree_name="${2}"
+
+  if [[ -z "${worktree_name}" ]]; then
+    echo -e "${RED}No worktree selected for deletion.${NC}"
+    return 1
+  fi
+
+  echo -ne "${RED}Delete worktree '${worktree_name}'? [y/N]: ${NC}"
+  read -r confirm
+
+  if [[ "${confirm}" != "y" && "${confirm}" != "Y" ]]; then
+    echo "Aborted."
+    return 1
+  fi
+
+  local project_name
+  project_name="$(basename "${project_root}")"
+  local session_name
+  session_name="$(sanitize_session_name "${project_name}/${worktree_name}")"
+
+  # Kill tmux session if it exists
+  if session_exists "${session_name}"; then
+    kill_session "${session_name}"
+    echo -e "${YELLOW}Killed session: ${session_name}${NC}"
+  fi
+
+  # Remove git worktree
+  local worktree_dir="${project_root}/${worktree_name}"
+  git -C "${project_root}/.bare" worktree remove "${worktree_dir}" --force
+  echo -e "${GREEN}Removed worktree: ${worktree_name}${NC}"
+}
+
+main() {
+  local worktree_dir
+  worktree_dir="$(pwd)"
+
+  local project_root
+  project_root="$(get_project_root "${worktree_dir}")"
+
+  while true; do
+    local result
+    result="$(show_picker "${project_root}")"
+
+    # Parse fzf output: first line is the key pressed, second line is the selection
+    local key
+    key="$(echo "${result}" | head -1)"
+    local selection
+    selection="$(echo "${result}" | tail -1)"
+
+    case "${key}" in
+      n)
+        action_new "${project_root}"
+        ;;
+      d)
+        action_delete "${project_root}" "${selection}"
+        ;;
+      r)
+        # Refresh: just loop again
+        continue
+        ;;
+      q)
+        exit 0
+        ;;
+      "")
+        # Direct selection: switch to the selected worktree's session
+        if [[ -n "${selection}" ]]; then
+          local project_name
+          project_name="$(basename "${project_root}")"
+          local session_name
+          session_name="$(sanitize_session_name "${project_name}/${selection}")"
+
+          if session_exists "${session_name}"; then
+            tmux switch-client -t "=${session_name}"
+          else
+            # Session doesn't exist yet, launch yoke
+            "${SCRIPT_DIR}/yoke" -d "${project_root}/${selection}" &
+            sleep 1
+            tmux switch-client -t "=${session_name}" 2>/dev/null || true
+          fi
+        fi
+        ;;
+    esac
+  done
+}
+
+main "$@"
