@@ -40,9 +40,9 @@ apply_cli_overrides() {
   local cli_editor="${2:-}"
   local cli_shell="${3:-}"
 
-  [[ -n "${cli_agent}" ]] && export AGENT="${cli_agent}"
-  [[ -n "${cli_editor}" ]] && export EDITOR_CMD="${cli_editor}"
-  [[ -n "${cli_shell}" ]] && export SHELL_CMD="${cli_shell}"
+  if [[ -n "${cli_agent}" ]]; then export AGENT="${cli_agent}"; fi
+  if [[ -n "${cli_editor}" ]]; then export EDITOR_CMD="${cli_editor}"; fi
+  if [[ -n "${cli_shell}" ]]; then export SHELL_CMD="${cli_shell}"; fi
 }
 
 # Orchestrate config loading: defaults → global → project → CLI

@@ -138,6 +138,18 @@ test_empty_cli_args_no_override() {
   teardown_test_dir
 }
 
+test_load_config_empty_overrides() {
+  setup_test_dir
+
+  load_config "${TEST_DIR}" "" "" ""
+
+  assert_equals "claude" "${AGENT}" "load_config with empty overrides: AGENT default" && \
+  assert_equals "nvim" "${EDITOR_CMD}" "load_config with empty overrides: EDITOR_CMD default" && \
+  assert_equals "" "${SHELL_CMD}" "load_config with empty overrides: SHELL_CMD default"
+
+  teardown_test_dir
+}
+
 # --- Run all tests ---
 
 run_test test_defaults
@@ -149,5 +161,6 @@ run_test test_missing_global_config
 run_test test_missing_project_config
 run_test test_partial_override
 run_test test_empty_cli_args_no_override
+run_test test_load_config_empty_overrides
 
 report_results "test_config.sh"
