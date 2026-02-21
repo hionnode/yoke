@@ -163,8 +163,20 @@ test_code_window_working_dirs() {
   assert_equals "${TEST_DIR}" "${d2}" "pane 2 cwd"
 }
 
+# --- window count ---
+
+test_window_count() {
+  setup_full_session
+  local count
+  count="$(${TMUX_CMD} list-windows -t "=test/main" | wc -l | tr -d ' ')"
+  cleanup_tmux
+  teardown_test_dir
+  assert_equals "2" "${count}" "session has 2 windows"
+}
+
 # --- Run all tests ---
 
+run_test test_window_count
 run_test test_code_window_pane_count
 run_test test_code_window_name
 run_test test_git_window_pane_count

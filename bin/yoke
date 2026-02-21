@@ -7,6 +7,8 @@ LIB_DIR="${SCRIPT_DIR}/../lib/yoke"
 
 # shellcheck source=../lib/yoke/utils.sh
 source "${LIB_DIR}/utils.sh"
+# shellcheck source=../lib/yoke/convert.sh
+source "${LIB_DIR}/convert.sh"
 # shellcheck source=../lib/yoke/deps.sh
 source "${LIB_DIR}/deps.sh"
 # shellcheck source=../lib/yoke/config.sh
@@ -54,9 +56,22 @@ main() {
   local worktree_dir
   worktree_dir="$(resolve_worktree_path "${dir}")"
 
-  # Find project root
+  # Find project root, offering conversion if this is a regular git clone
   local project_root
-  project_root="$(get_project_root "${worktree_dir}")"
+  if ! project_root="$(find_project_root "${worktree_dir}")"; then
+    if is_regular_git_clone "${worktree_dir}"; then
+      local git_root
+      git_root="$(git -C "${worktree_dir}" rev-parse --show-toplevel)"
+      if prompt_convert "${git_root}"; then
+        worktree_dir="$(convert_to_bare_worktree "${git_root}")"
+        project_root="$(get_project_root "${worktree_dir}")"
+      else
+        die "cannot proceed without bare+worktree layout. See: yoke-init -h"
+      fi
+    else
+      die "could not find project root (.bare/ directory) from: ${worktree_dir}"
+    fi
+  fi
 
   # Load configuration
   load_config "${project_root}" "${cli_agent}" "${cli_editor}" "${cli_shell}"
@@ -68,10 +83,17 @@ main() {
   local session_name
   session_name="$(build_session_name "${worktree_dir}")"
 
-  # Reattach if session already exists
+  # Reattach if session already exists and is complete
   if session_exists "${session_name}"; then
-    attach_session "${session_name}"
-    return 0
+    local win_count
+    win_count="$(tmux list-windows -t "=${session_name}" 2>/dev/null | wc -l | tr -d ' ')"
+    if [[ "${win_count}" -ge 2 ]]; then
+      attach_session "${session_name}"
+      return 0
+    fi
+    # Incomplete session from a previous failed run — tear down and recreate
+    warn "found incomplete session '${session_name}' (${win_count} window(s)), recreating"
+    kill_session "${session_name}"
   fi
 
   # Create new session

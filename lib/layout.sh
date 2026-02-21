@@ -50,18 +50,21 @@ create_git_window() {
   local picker_script="${4:?create_git_window requires picker_script}"
 
   # Create new window named "git"
-  tmux new-window -t "=${session_name}" -n "git" -c "${worktree_dir}"
+  if ! tmux new-window -t "=${session_name}" -n "git" -c "${worktree_dir}"; then
+    warn "failed to create git window"
+    return 0
+  fi
 
   # Split horizontally: left = picker (20%), right = lazygit (80%)
-  tmux split-window -t "=${session_name}:git.0" -h -l 80% -c "${worktree_dir}"
+  tmux split-window -t "=${session_name}:git.0" -h -l 80% -c "${worktree_dir}" || true
 
   # Send commands to panes
   tmux send-keys -t "=${session_name}:git.0" "${picker_script}" Enter
   tmux send-keys -t "=${session_name}:git.1" "${git_tui}" Enter
 
-  # Set pane titles
-  tmux select-pane -t "=${session_name}:git.0" -T "worktrees"
-  tmux select-pane -t "=${session_name}:git.1" -T "lazygit"
+  # Set pane titles (non-critical)
+  tmux select-pane -t "=${session_name}:git.0" -T "worktrees" 2>/dev/null || true
+  tmux select-pane -t "=${session_name}:git.1" -T "lazygit" 2>/dev/null || true
 }
 
 # Focus the editor pane in the code window
